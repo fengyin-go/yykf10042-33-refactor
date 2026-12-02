@@ -28,19 +28,12 @@ class MaintenanceService(BaseModuleService):
                     return True
         return False
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
-        entry = store.find(self.MODULE, entry_id)
-        if entry is None:
-            return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
-        target = self.ACTION_RULES.get(action)
-        if target is None:
-            return None, f"动作「{action}」不属于{self.MODULE}可执行范围"
-        if target == "已确认":
-            part = str(entry.get("更换部件", ""))
-            if part:
-                consumed = self.consume_spare(part)
-                if not consumed:
-                    entry["abnormal"] = True
-        entry["status"] = target
-        entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])
-        return entry, f"{self.ENTITY}已{action}"
+    def apply_action_side_effects(self, entry, action: str, target: str) -> None:
+        """确认维修时扣减更换部件的备件存量，扣减失败标记异常。"""
+        if target != "已确认":
+            return
+        part = str(entry.get("更换部件", ""))
+        if part:
+            consumed = self.consume_spare(part)
+            if not consumed:
+                entry["abnormal"] = True

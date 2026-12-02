@@ -15,6 +15,21 @@
       </div>
     </header>
 
+    <div
+      v-if="meta.key === 'notice' || meta.key === 'position'"
+      class="handover-entry-bar"
+      data-testid="handover-entry"
+    >
+      <span>
+        航行通告与浮标定位共用交接复测：复测 B13 关联 H12；断网时在指定接班台实际签收并填写准备，
+        复网按原号补报，再凭 H12 有效撤回处置办理正式送检。
+      </span>
+      <RouterLink class="btn primary handover-entry-link" data-testid="go-handover"
+                  :to="'/handover?board=B13&notice=H12'">
+        进入交接复测台
+      </RouterLink>
+    </div>
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -192,3 +207,21 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.handover-entry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #eef6ff;
+  border: 1px solid #b6d4fe;
+  color: #0b5cad;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.handover-entry-link { text-decoration: none; white-space: nowrap; }
+</style>

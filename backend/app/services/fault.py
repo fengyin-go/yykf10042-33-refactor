@@ -34,18 +34,11 @@ class FaultService(BaseModuleService):
                     warnings.append(s.get("备件名称", "未知"))
         return warnings
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
-        entry = store.find(self.MODULE, entry_id)
-        if entry is None:
-            return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
-        target = self.ACTION_RULES.get(action)
-        if target is None:
-            return None, f"动作「{action}」不属于{self.MODULE}可执行范围"
-        if target == "已确认":
-            low = self.low_spare_warning()
-            if low:
-                entry["附注"] = f"{entry.get('附注','')} [部件不足: {','.join(low)}]"
+    def apply_action_side_effects(self, entry, action: str, target: str) -> None:
+        """确认故障后核对备件存量，不足时在附注里给出部件消耗警告。"""
+        if target != "已确认":
+            return
+        low = self.low_spare_warning()
+        if low:
+            entry["附注"] = f"{entry.get('附注','')} [部件不足: {','.join(low)}]"
             entry["abnormal"] = True
-        entry["status"] = target
-        entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])
-        return entry, f"{self.ENTITY}已{action}"

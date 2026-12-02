@@ -1,4 +1,9 @@
-"""统一资源接口：查询、导出、登记和动作按模块 key 分派到领域服务。"""
+"""统一资源接口：查询、导出、登记和动作按模块 key 分派到领域服务。
+
+登记与动作共用 :mod:`app.services.workbench_common` 的受理检查、请求来源与
+回执规则；响应仍是 ``ActionResult{ok, message, entry}``，额外附带最新回执，
+旧按钮与旧响应字段保持不变。
+"""
 from __future__ import annotations
 
 import csv
@@ -10,6 +15,7 @@ from fastapi.responses import StreamingResponse
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
+from app.services.workbench_common import build_context
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
 
@@ -57,7 +63,7 @@ def export_entries(
     items, _ = service.list_entries(
         filters=filters, keyword=keyword, status=status, page=1, size=1_000_000)
     output = io.StringIO()
-    output.write("\ufeff")
+    output.write("﻿")  # UTF-8 BOM，方便 Excel 正确识别中文
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["id", *service.LIST_FIELDS, "status"])
     for item in items:
@@ -83,16 +89,37 @@ def get_entry(module: str, entry_id: int) -> dict[str, Any]:
 
 
 @router.post("/{module}", response_model=ActionResult)
-def create_entry(module: str, payload: EntryPayload) -> ActionResult:
+def create_entry(module: str, payload: EntryPayload, request: Request) -> ActionResult:
     service = require_service(module)
-    entry, missing = service.create_entry(payload.values)
+    context = build_context(request=request, payload=payload)
+    entry, missing, receipt = service.create_entry(payload.values, context)
     if missing:
-        return ActionResult(ok=False, message=f"缺少必填字段：{'、'.join(missing)}")
-    return ActionResult(ok=True, message=f"{service.ENTITY}已登记", entry=entry)
+        return ActionResult(
+            ok=False,
+            message=f"缺少必填字段：{'、'.join(missing)}",
+            receipt_no=receipt.get("receipt_no") if receipt else None,
+            receipt=receipt,
+        )
+    return ActionResult(
+        ok=True,
+        message=f"{service.ENTITY}已登记",
+        entry=entry,
+        receipt_no=receipt.get("receipt_no") if receipt else None,
+        receipt=receipt,
+    )
 
 
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
-def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
+def run_action(
+    module: str, entry_id: int, payload: ActionPayload, request: Request
+) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
-    return ActionResult(ok=entry is not None, message=message, entry=entry)
+    context = build_context(request=request, payload=payload)
+    entry, message, receipt = service.run_action(entry_id, payload.action.strip(), context)
+    return ActionResult(
+        ok=entry is not None,
+        message=message,
+        entry=entry,
+        receipt_no=receipt.get("receipt_no") if receipt else None,
+        receipt=receipt,
+    )
